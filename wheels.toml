@@ -1,0 +1,10 @@
+# The PyPI packages keco builds a wheel of, because PyPI has none for a machine keco runs on.
+# Each is built from its PyPI source distribution, checked against the sha256 here, by .github/workflows/build.yml.
+# The index (index.html, on Pages) lists PyPI's own files for the version beside keco's, so a lock made against it
+# keeps PyPI's URL for every machine PyPI serves and names keco's only where PyPI has nothing.
+
+[[package]]
+name = "pyamg"
+version = "5.4.1"
+sdist_sha256 = "b5829ce39687655ce68db4415c93ee171056bb4e41e7b798ef4e6e9f9f93beae"
+build = "cp313-manylinux_aarch64"  # cibuildwheel's selector: PyPI has no Linux ARM wheel of pyamg

@@ -1,0 +1,53 @@
+# Builds each wheel wheels.toml names from its PyPI source (its sha256 checked), puts it in a release named
+# <name>-<version>, and publishes the index of every one on Pages.
+name: build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: build
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build what has no release yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY' > packages.tsv
+          import tomllib
+          for p in tomllib.load(open("wheels.toml", "rb"))["package"]:
+              print(p["name"], p["version"], p["sdist_sha256"], p["build"], sep="\t")
+          PY
+          while IFS=$'\t' read -r name version sha build; do
+            tag="$name-$version"
+            if gh release view "$tag" >/dev/null 2>&1; then echo "$tag: released"; continue; fi
+            url=$(curl -fsS "https://pypi.org/pypi/$name/$version/json" | python3 -c 'import json,sys; print(next(u["url"] for u in json.load(sys.stdin)["urls"] if u["packagetype"] == "sdist"))')
+            curl -fsSLo "$tag.tar.gz" "$url"
+            echo "$sha  $tag.tar.gz" | sha256sum -c -
+            CIBW_BUILD="$build" pipx run cibuildwheel==3.3.0 --platform linux --output-dir "out/$tag" "$tag.tar.gz"
+            gh release create "$tag" out/"$tag"/*.whl --title "$tag" --notes "$name $version built from PyPI's source distribution (sha256 $sha) for $build."
+          done < packages.tsv
+      - name: Write the index
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 index.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  pages:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
